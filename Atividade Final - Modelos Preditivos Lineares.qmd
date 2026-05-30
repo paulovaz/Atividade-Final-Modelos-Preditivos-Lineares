@@ -1,0 +1,101 @@
+---
+title: "Análise dos Resultados do SAT"
+author: 
+  - "Lorraine Silva"
+  - "Kamylla Landin"
+  - "Paulo Vaz"
+format: html
+---
+
+```{r}
+#| label: setup
+#| include: false
+# 1. Carregamento dos pacotes
+library(tidyverse)
+library(car)
+library(reglin)
+
+# 2. Carregamento dos dados
+sat <- read.csv("SAT.csv")
+
+# 3. Preparação das variáveis
+sat$salario <- as.factor(sat$salario)
+```
+
+
+```{r}
+# Resumo estatístico
+summary(sat)
+
+# Gráfico: Participação x Nota Total
+ggplot(sat, aes(x = percentual, y = total)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  theme_minimal() +
+  labs(title = "Relação entre Participação e Nota SAT",
+       x = "Percentual de Participantes (%)",
+       y = "Nota Total Média")
+```
+
+
+```{r}
+# Ajuste do modelo
+modelo_inicial <- lm(total ~ salario + despesa + razao + percentual, data = sat)
+
+# Resultados do modelo
+summary(modelo_inicial)
+```
+Análise de Multicolinearidade
+Como há uma suspeita de correlação entre as variáveis, será utilizada  a função vif() (Fator de Inflação da Variância) do pacote car onde será possível inferir se as variáveis estão muito correlacionadas entre si.
+
+```{r}
+#| label: multicolinearidade
+# Análise de Multicolinearidade (VIF)
+# Valores de VIF > 5 ou 10 indicam problemas de multicolinearidade.
+vif(modelo_inicial)
+```
+Seleção de Variáveis (Método Stepwise)
+Como o modelo inicial tem variáveis que não ajudam a prever a nota, vamos pedir ao R para testar todas as combinações e escolher o melhor modelo (o mais simples e eficiente) usando o critério de Akaike (AIC).
+
+```{r}
+#| label: selecao-stepwise
+# Seleção automática de variáveis usando Stepwise
+modelo_otimizado <- step(modelo_inicial, direction = "both")
+
+# Resultados do modelo otimizado
+summary(modelo_otimizado)
+```
+
+Análise de Adequação do Modelo Ajustado (Diagnóstico)
+
+Após a seleção das variáveis através do método Stepwise, verifica-se  que o modelo otimizado atende aos pressupostos teóricos da regressão linear múltipla. O modelo se apresenta como válido, uma vez que os resíduos possuem uma distribuição normal, variância constante (homocedasticidade) e não existem pontos excessivamente influentes que distorçam a reta de regressão.
+
+```{r}
+#| label: diagnostico-residuos
+# Configurando a área de plotagem para exibir os 4 gráficos simultaneamente
+par(mfrow = c(2, 2))
+plot(modelo_otimizado)
+par(mfrow = c(1, 1)) # Retornando a área de plotagem ao padrão
+
+# Teste formal de Normalidade dos Resíduos (Teste de Shapiro-Wilk)
+# H0: Os resíduos seguem uma distribuição normal
+shapiro.test(residuals(modelo_otimizado))
+```
+
+Interpretação dos Diagnósticos:
+
+Resíduos vs Ajustados (Residuals vs Fitted): A linha vermelha está aproximadamente horizontal e os pontos estão dispersos aleatoriamente, sem formar padrões de "funil". Isso indica linearidade e homocedasticidade.
+
+Normal Q-Q: Os pontos estão alinhados sobre a linha diagonal tracejada, o que indica que os erros seguem uma distribuição normal. O Teste de Shapiro-Wilk complementa esta análise formalmente.
+
+Scale-Location: Pela análise visual da variância dos resíduos é possível inferir que estão presentes características que demonstram aparentemente homocedasticidade.
+
+Resíduos vs Leverage: O gráfico destacou as observações 29, 48 e 340 por serem as mais extremas. No entanto, como nenhum destes pontos se aproxima ou ultrapassa as linhas vermelhas tracejadas (Distância de Cook), concluímos que não existem pontos de alta alavancagem a influenciar o modelo de forma desproporcional.
+
+Conclusão Final
+
+O modelo final otimizado reteve apenas as variáveis despesa e percentual.
+
+O coeficiente de determinação ajustado ($R^2$ ajustado) de 0.8118 indica que este modelo explica aproximadamente 81,18% da variação na nota total média do SAT. O coeficiente da variável percentual é negativo (-2.85), indicando que estados com uma maior proporção de alunos a realizar o teste tendem a ter médias menores. Isto ocorre provavelmente devido a um viés de seleção: em estados com baixa adesão, geralmente apenas os alunos de excelência (que pretendem ir para universidades de elite) prestam o exame. O coeficiente da despesa é positivo (12.28), sugerindo que, controlando-se pela taxa de participação, um aumento nos gastos por aluno está significativamente associado a um aumento na nota do SAT.
+
+```{r}
